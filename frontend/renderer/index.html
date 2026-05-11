@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:8765; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';" />
+  <title>量化投资系统</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="echarts.min.js"></script>
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar -->
+    <nav class="sidebar" id="sidebar">
+      <div class="sidebar-header">📊 量化系统</div>
+      <div class="nav-item active" data-page="dashboard">
+        <span class="nav-icon">🏠</span> 仪表盘
+      </div>
+      <div class="nav-item" data-page="data">
+        <span class="nav-icon">📈</span> 数据中心
+      </div>
+      <div class="nav-item" data-page="strategy">
+        <span class="nav-icon">🧪</span> 策略研究
+      </div>
+      <div class="nav-item" data-page="results">
+        <span class="nav-icon">📊</span> 回测结果
+      </div>
+      <div class="nav-item" data-page="optimize">
+        <span class="nav-icon">⚙</span> 参数优化
+      </div>
+      <div class="sidebar-footer">
+        <div class="status-dot" id="apiStatus"></div>
+        <span id="statusText" style="flex:1">连接中...</span>
+        <div class="notif-bell" id="notifBell" onclick="toggleNotifPanel()">
+          🔔 <span class="notif-badge" id="notifBadge" style="display:none">0</span>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Notification Panel -->
+    <div class="notif-panel" id="notifPanel">
+      <div class="notif-header">
+        <span>通知</span>
+        <button class="btn btn-sm" onclick="clearNotifs()" style="font-size:11px">清空</button>
+      </div>
+      <div class="notif-list" id="notifList"></div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="content" id="content">
+      <div class="page active" id="page-dashboard">
+        <h1>仪表盘</h1>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-num" id="statStrategies">0</div><div class="stat-label">策略数</div></div>
+          <div class="stat-card"><div class="stat-num" id="statRuns">0</div><div class="stat-label">回测次数</div></div>
+          <div class="stat-card"><div class="stat-num" id="statStocks">0</div><div class="stat-label">股票数</div></div>
+          <div class="stat-card"><div class="stat-num" id="statBars">0</div><div class="stat-label">数据条数</div></div>
+        </div>
+        <div class="card"><div class="card-title">快速操作</div>
+          <div class="quick-actions">
+            <button class="btn" onclick="seedDemo()">🌱 生成样例数据</button>
+            <button class="btn" onclick="navigate('strategy')">🧪 运行回测</button>
+            <button class="btn" onclick="navigate('data')">📈 管理数据</button>
+          </div>
+        </div>
+        <div class="card"><div class="card-title">最近回测</div><div id="recentRuns"><div class="empty">暂无回测记录</div></div></div>
+      </div>
+
+      <div class="page" id="page-data">
+        <h1>数据中心</h1>
+        <div class="toolbar">
+          <div class="source-selector">
+            <label>数据源：</label>
+            <select id="sourceSelect" onchange="switchSource()">
+              <option value="baostock">Baostock (免费)</option>
+              <option value="tushare">Tushare Pro</option>
+            </select>
+            <div class="token-input" id="tokenRow" style="display:none">
+              <input type="password" id="tushareToken" placeholder="Tushare Token" class="input" />
+            </div>
+          </div>
+          <button class="btn btn-sm" onclick="fetchStocks()">📥 拉取股票列表</button>
+          <button class="btn btn-sm" onclick="seedDemo()">🌱 生成样例</button>
+        </div>
+        <div class="card" style="position:relative">
+          <div class="card-title">股票搜索</div>
+          <input type="text" class="input" id="stockSearch" placeholder="输入股票代码或名称..." autocomplete="off" style="width:100%" />
+          <div class="autocomplete-dropdown" id="stockDropdown"></div>
+          <div id="selectedStockInfo" style="margin-top:6px;font-size:12px;color:var(--text2);display:none"></div>
+        </div>
+        <div class="card" id="chartCard" style="display:none">
+          <div class="card-title"><span id="chartTitle">K线图</span>
+            <button class="btn btn-sm" onclick="loadMoreData()">📥 获取数据</button>
+          </div>
+          <div class="indicator-toolbar" id="indicatorToolbar">
+            <select id="indicatorSelect" class="input" style="width:auto;padding:4px 8px;font-size:12px">
+              <option value="">-- 选择指标 --</option>
+              <option value="SMA">均线 SMA</option>
+              <option value="EMA">均线 EMA</option>
+              <option value="MACD">MACD</option>
+              <option value="RSI">RSI</option>
+              <option value="BOLL">布林带 BOLL</option>
+              <option value="KDJ">KDJ</option>
+            </select>
+            <span id="indicatorParams" style="display:inline-flex;gap:4px;align-items:center"></span>
+            <button class="btn btn-sm" id="btnApplyIndicator" onclick="applyIndicator()" style="display:none">应用</button>
+            <span style="flex:1"></span>
+            <span id="activeIndicators"></span>
+          </div>
+          <div id="chart" style="height:380px"></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-strategy">
+        <h1>策略研究</h1>
+        <div class="card">
+          <div class="card-title">策略配置</div>
+          <div class="form-row"><label>策略</label><select id="strategySelect" onchange="onStrategyChange()"></select></div>
+          <div class="card-title" style="margin-top:12px">参数设置</div>
+          <div id="paramFields"></div>
+          <div class="card-title" style="margin-top:12px">回测设置</div>
+          <div class="form-row" style="align-items:flex-start">
+            <label style="margin-top:6px">股票代码</label>
+            <div style="flex:1">
+              <div class="stock-tag-input" id="btTagContainer">
+                <div class="tag-list" id="btTagList"></div>
+                <input type="text" id="btCodes" class="stock-autocomplete-input" placeholder="输入搜索添加..." autocomplete="off" />
+                <div class="ac-dropdown" id="btDropdown"></div>
+              </div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:4px">最多可选5只，点击标签移除</div>
+            </div>
+          </div>
+          <div class="form-row"><label>开始日期</label><input type="date" id="btStart" class="input" value="2023-01-01" /></div>
+          <div class="form-row"><label>结束日期</label><input type="date" id="btEnd" class="input" /></div>
+          <div class="form-row"><label>初始资金</label><input type="number" id="btCapital" class="input" value="1000000" /></div>
+          <button class="btn btn-primary" onclick="runBacktest()">🚀 运行回测</button>
+          <button class="btn btn-secondary" onclick="runDebug()" style="margin-left:8px">🔍 调试运行</button>
+          <div id="btProgress" style="display:none;margin-top:8px"><div class="progress-bar"><div class="progress-fill" id="btProgressFill"></div></div></div>
+        </div>
+        <div class="card" id="debugPanel" style="display:none">
+          <div class="card-title">🔍 调试输出 <span id="debugSummary" style="font-size:12px;font-weight:400"></span></div>
+          <div id="debugLog" style="max-height:300px;overflow-y:auto;font-family:'Consolas',monospace;font-size:11px;line-height:1.6;background:#0a0a1a;border-radius:6px;padding:8px"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>📝 策略代码</span>
+            <button class="btn btn-sm" id="btnToggleCode" onclick="toggleCode()" style="font-size:11px">展开</button>
+            <button class="btn btn-sm" id="btnSaveNewStrategy" onclick="saveNewStrategy()" style="font-size:11px;display:none">另存为新策略</button>
+          </div>
+          <div id="codePanel" style="display:none">
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">修改代码后点击下方按钮保存为新策略（内置策略不可覆盖）</div>
+            <textarea id="strategyCode" spellcheck="false" style="width:100%;height:320px;background:#0a0a1a;color:#e0e0f0;border:1px solid var(--border-color);border-radius:6px;padding:10px;font-family:'Cascadia Code','Consolas',monospace;font-size:12px;line-height:1.5;resize:vertical;outline:none;tab-size:2"></textarea>
+            <div style="display:flex;gap:8px;margin-top:6px">
+              <input type="text" id="newStrategyName" class="input" placeholder="新策略名称（英文）" style="flex:1;font-size:12px" />
+              <input type="text" id="newStrategyDesc" class="input" placeholder="描述" style="flex:1;font-size:12px" />
+              <button class="btn btn-primary btn-sm" onclick="saveNewStrategy()" style="white-space:nowrap">💾 保存</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-results">
+        <h1>回测结果</h1>
+        <div class="card"><div class="card-title">历史回测</div><div id="runsList"></div></div>
+        <div class="card" id="resultDetail" style="display:none">
+          <div class="card-title" id="resultTitle">回测详情</div>
+          <div class="metrics-grid" id="metricsGrid"></div>
+          <div id="evalPanel" style="margin-top:12px;padding:12px;background:var(--bg3);border-radius:8px">
+            <div style="font-size:13px;color:var(--text2);margin-bottom:6px">我的评价</div>
+            <div id="starRating" style="font-size:24px;cursor:pointer;margin-bottom:8px">
+              <span data-star="1">☆</span><span data-star="2">☆</span><span data-star="3">☆</span><span data-star="4">☆</span><span data-star="5">☆</span>
+            </div>
+            <textarea id="evalNotes" placeholder="记录你的评价和心得..." style="width:100%;background:var(--bg2);border:1px solid rgba(255,255,255,0.08);color:var(--text);border-radius:6px;padding:8px;font-family:inherit;font-size:13px;resize:vertical;min-height:60px;outline:none"></textarea>
+            <button class="btn btn-sm btn-primary" style="margin-top:6px" onclick="saveEval()">保存评价</button>
+            <span id="evalSaved" style="font-size:12px;color:var(--green);margin-left:8px;display:none">已保存 ✓</span>
+          </div>
+          <div id="equityChart" style="height:300px;margin-top:12px"></div>
+          <div class="card-title" style="margin-top:12px">交易记录</div>
+          <div id="tradesTable"></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-optimize">
+        <h1>参数优化</h1>
+        <div class="card">
+          <div class="card-title">优化配置</div>
+          <div class="form-row"><label>策略</label><select id="optStrategySelect"></select></div>
+          <div class="form-row" style="align-items:flex-start">
+            <label style="margin-top:6px">股票代码</label>
+            <div style="flex:1">
+              <div class="stock-tag-input" id="optTagContainer">
+                <div class="tag-list" id="optTagList"></div>
+                <input type="text" id="optCodes" class="stock-autocomplete-input" placeholder="输入搜索添加..." autocomplete="off" />
+                <div class="ac-dropdown" id="optDropdown"></div>
+              </div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:4px">最多可选5只</div>
+            </div>
+          </div>
+          <div class="form-row"><label>开始日期</label><input type="date" id="optStart" class="input" value="2023-01-01" /></div>
+          <div class="form-row"><label>结束日期</label><input type="date" id="optEnd" class="input" /></div>
+          <div id="optParamGrid"></div>
+          <button class="btn btn-primary" onclick="runOptimize()">🔍 开始优化</button>
+        </div>
+        <div class="card" id="optResults" style="display:none">
+          <div class="card-title">优化结果</div>
+          <div id="optTable"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
